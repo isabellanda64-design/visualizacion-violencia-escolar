@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Red Semántica Dinámica: Violencia Escolar</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+        .container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            box-sizing: border-box;
+        }
+        #viewport {
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            background-color: #ffffff;
+            border-radius: 1rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+        }
+        .link {
+            stroke: #9ca3af;
+            stroke-width: 2px;
+        }
+        .node-circle {
+            stroke: #fff;
+            stroke-width: 3px;
+            transition: stroke-width 0.2s, stroke 0.2s;
+        }
+        .node-circle:hover {
+            stroke-width: 4px;
+            stroke: #1f2937;
+        }
+        .node-label {
+            pointer-events: none;
+            text-anchor: middle;
+            font-size: 10px;
+            font-weight: 600;
+            fill: #374151;
+            white-space: pre-wrap;
+        }
+        .main-node-label {
+            font-size: 14px;
+            font-weight: 700;
+            fill: #1f2937;
+        }
+        #node-info {
+            position: absolute;
+            top: 2rem;
+            left: 2rem;
+            background-color: white;
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            max-width: 350px;
+            text-align: left;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        #node-info.visible {
+            opacity: 1;
+            visibility: visible;
+        }
+        h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #1f2937;
+            margin-bottom: 0.5rem;
+        }
+        p {
+            font-size: 1rem;
+            color: #4b5563;
+        }
+        #instructions {
+            position: absolute;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #1f2937;
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            text-align: center;
+        }
+        #scenario-output {
+            background-color: #f9fafb;
+            border-left: 4px solid #3b82f6;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.9rem;
+            color: #1f2937;
+            white-space: pre-wrap;
+            margin-top: 1rem;
+        }
+        .action-button {
+            display: inline-flex;
+            items-center: center;
+            justify-content: center;
+            gap: 0.5rem;
+            font-weight: 500;
+            padding: 0.75rem 1.25rem;
+            border-radius: 0.5rem;
+            transition: background-color 0.2s;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            color: white;
+            background-color: #10b981;
+            border: none;
+        }
+        .action-button:hover {
+            background-color: #059669;
+        }
+        .audio-button {
+            background-color: #3b82f6;
+        }
+        .audio-button:hover {
+            background-color: #2563eb;
+        }
+        .loading-text {
+            color: #4b5563;
+            font-style: italic;
+            margin-top: 1rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <svg id="viewport"></svg>
+        <div id="node-info" class="rounded-lg shadow-lg">
+            <h1 id="node-title" class="text-xl font-bold"></h1>
+            <p id="node-description" class="mt-2 text-gray-700"></p>
+            <div id="buttons-container" class="mt-4 flex gap-4">
+                <button id="generate-scenario-btn" class="action-button">Generar Escenario ✨</button>
+                <button id="play-audio-btn" class="action-button audio-button">Reproducir Audio 🔊</button>
+            </div>
+            <div id="scenario-output" class="hidden"></div>
+        </div>
+        <div id="instructions" class="rounded-lg shadow-lg">
+            Haz clic y arrastra para mover la red. Haz doble clic en un nodo para expandir/colapsar los subtemas.
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const nodeInfo = document.getElementById('node-info');
+            const nodeTitle = document.getElementById('node-title');
+            const nodeDescription = document.getElementById('node-description');
+            const generateBtn = document.getElementById('generate-scenario-btn');
+            const playAudioBtn = document.getElementById('play-audio-btn');
+            const scenarioOutput = document.getElementById('scenario-output');
+            
+            const svg = d3.select("#viewport");
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            svg.attr("viewBox", `0 0 ${width} ${height}`);
+
+            // Definición de los nodos y sus relaciones
+            const nodes = [
+                { id: 'violencia_escolar', label: 'Educación y Prevención de la Violencia Escolar', type: 'main' },
+                { id: 'proposito', label: 'Propósito y Perfil del Docente', type: 'group' },
+                { id: 'formacion_docente', label: 'Formación docente', type: 'concept', description: 'El curso busca que los futuros docentes desarrollen un pensamiento reflexivo, crítico y creativo para abordar la violencia.' },
+                { id: 'enfoque_pedagogico', label: 'Enfoque pedagógico', type: 'concept', description: 'Se promueve un enfoque basado en los Derechos Humanos, la Inclusión y la Interculturalidad para prevenir y manejar la violencia escolar.' },
+                { id: 'habilidades_egreso', label: 'Habilidades de egreso', type: 'concept', description: 'El perfil de egreso destaca la capacidad del docente para fomentar la convivencia social, la equidad de género y la erradicación de la violencia como parte de su identidad profesional.' },
+                { id: 'contenidos', label: 'Contenidos de Aprendizaje', type: 'group' },
+                { id: 'conceptualizacion', label: 'Conceptualización', type: 'group' },
+                { id: 'definicion', label: 'Definición', type: 'concept', description: 'Se abordan conceptos como la definición, tipos y características de la violencia, incluyendo la que se manifiesta en medios de comunicación, videojuegos y redes sociales.' },
+                { id: 'tipos', label: 'Tipos de Violencia', type: 'concept', description: 'Se exploran los diferentes tipos de violencia escolar, como la física, verbal, psicológica, y el ciberacoso.'},
+                { id: 'caracteristicas', label: 'Características de la Violencia', type: 'concept', description: 'Se analizan los patrones y características de la violencia en el entorno escolar, como su intencionalidad, recurrencia y desequilibrio de poder.'},
+                { id: 'medios', label: 'Violencia en medios de comunicación', type: 'concept', description: 'Se estudia cómo los medios masivos pueden influir en la percepción y normalización de la violencia.'},
+                { id: 'videojuegos', label: 'Violencia en videojuegos', type: 'concept', description: 'Análisis crítico de los contenidos violentos en los videojuegos y su impacto en el comportamiento de los estudiantes.'},
+                { id: 'redes_sociales', label: 'Violencia en redes sociales', type: 'concept', description: 'Se aborda el fenómeno del ciberacoso y otras formas de violencia que se manifiestan en las plataformas digitales.'},
+                { id: 'contexto_estudiantado', label: 'Contexto del estudiantado', type: 'group' },
+                { id: 'victimas', label: 'Víctimas', type: 'concept', description: 'Se analiza la situación de la niñez en contextos de violencia y su papel como víctimas.' },
+                { id: 'agentes', label: 'Agentes', type: 'concept', description: 'Se examina el rol de los estudiantes como agentes de violencia.' },
+                { id: 'unicef', label: 'UNICEF', type: 'concept', description: 'Se explora el papel de las organizaciones como UNICEF en la prevención de la violencia escolar.' }
+            ];
+
+            const links = [
+                { source: 'violencia_escolar', target: 'proposito' },
+                { source: 'violencia_escolar', target: 'contenidos' },
+                { source: 'proposito', target: 'formacion_docente' },
+                { source: 'proposito', target: 'enfoque_pedagogico' },
+                { source: 'proposito', target: 'habilidades_egreso' },
+                { source: 'contenidos', target: 'conceptualizacion' },
+                { source: 'contenidos', target: 'contexto_estudiantado' },
+                { source: 'conceptualizacion', target: 'definicion' },
+                { source: 'conceptualizacion', target: 'tipos' },
+                { source: 'conceptualizacion', target: 'caracteristicas' },
+                { source: 'conceptualizacion', target: 'medios' },
+                { source: 'conceptualizacion', target: 'videojuegos' },
+                { source: 'conceptualizacion', target: 'redes_sociales' },
+                { source: 'contexto_estudiantado', target: 'victimas' },
+                { source: 'contexto_estudiantado', target: 'agentes' },
+                { source: 'contexto_estudiantado', target: 'unicef' }
+            ];
+
+            function getNodeRadius(node) {
+                switch (node.type) {
+                    case 'main': return 40;
+                    case 'group': return 25;
+                    case 'concept': return 15;
+                    default: return 10;
+                }
+            }
+
+            function getNodeColor(node) {
+                switch (node.type) {
+                    case 'main': return '#ef4444';
+                    case 'group': return '#3b82f6';
+                    case 'concept': return '#10b981';
+                    default: return '#9ca3af';
+                }
+            }
+            
+            // Force simulation setup
+            const simulation = d3.forceSimulation(nodes)
+                .force("link", d3.forceLink(links).id(d => d.id).distance(d => d.source.type === 'main' ? 150 : 80))
+                .force("charge", d3.forceManyBody().strength(-200))
+                .force("center", d3.forceCenter(width / 2, height / 2))
+                .force("collide", d3.forceCollide().radius(d => getNodeRadius(d) + 5));
+
+            // Create links
+            const link = svg.append("g")
+                .attr("class", "links")
+                .selectAll("line")
+                .data(links)
+                .join("line")
+                .attr("class", "link");
+
+            // Create nodes and labels
+            const node = svg.append("g")
+                .attr("class", "nodes")
+                .selectAll("g")
+                .data(nodes)
+                .join("g")
+                .call(d3.drag()
+                    .on("start", dragstarted)
+                    .on("drag", dragged)
+                    .on("end", dragended))
+                .on("click", (event, d) => {
+                    if (d.description) {
+                        showNodeInfo(d);
+                    } else {
+                        hideNodeInfo();
+                    }
+                });
+
+            node.append("circle")
+                .attr("class", "node-circle")
+                .attr("r", d => getNodeRadius(d))
+                .attr("fill", d => getNodeColor(d));
+
+            node.append("text")
+                .attr("class", "node-label")
+                .attr("y", d => {
+                    if (d.label.length > 20) {
+                        return getNodeRadius(d) + 10;
+                    }
+                    return getNodeRadius(d) + 12;
+                })
+                .text(d => d.label)
+                .style("font-size", d => d.type === 'main' ? '12px' : '8px')
+                .attr("fill", d => d.type === 'main' ? '#1f2937' : '#4b5563')
+                .call(wrap, 100);
+
+            // Update positions on each tick
+            simulation.on("tick", () => {
+                link
+                    .attr("x1", d => d.source.x)
+                    .attr("y1", d => d.source.y)
+                    .attr("x2", d => d.target.x)
+                    .attr("y2", d => d.target.y);
+
+                node.attr("transform", d => `translate(${d.x}, ${d.y})`);
+            });
+
+            // Drag functions
+            function dragstarted(event, d) {
+                if (!event.active) simulation.alphaTarget(0.3).restart();
+                d.fx = d.x;
+                d.fy = d.y;
+            }
+
+            function dragged(event, d) {
+                d.fx = event.x;
+                d.fy = event.y;
+            }
+
+            function dragended(event, d) {
+                if (!event.active) simulation.alphaTarget(0);
+                d.fx = null;
+                d.fy = null;
+            }
+
+            // Text wrapping function for labels
+            function wrap(text, width) {
+                text.each(function () {
+                    let text = d3.select(this),
+                        words = text.text().split(/\s+/).reverse(),
+                        word,
+                        line = [],
+                        lineNumber = 0,
+                        lineHeight = 1.1, // ems
+                        y = text.attr("y"),
+                        dy = 0;
+                    let tspan = text.text(null).append("tspan").attr("x", 0).attr("y", y).attr("dy", `${dy}em`);
+                    while (word = words.pop()) {
+                        line.push(word);
+                        tspan.text(line.join(" "));
+                        if (tspan.node().getComputedTextLength() > width) {
+                            line.pop();
+                            tspan.text(line.join(" "));
+                            line = [word];
+                            tspan = text.append("tspan").attr("x", 0).attr("y", y).attr("dy", ++lineNumber * lineHeight + dy + "em").text(word);
+                        }
+                    }
+                });
+            }
+
+            let selectedNode = null;
+
+            function showNodeInfo(node) {
+                selectedNode = node;
+                nodeTitle.textContent = node.label;
+                nodeDescription.textContent = node.description;
+                nodeInfo.classList.add('visible');
+                scenarioOutput.classList.add('hidden');
+                scenarioOutput.textContent = '';
+                generateBtn.disabled = false;
+                playAudioBtn.disabled = false;
+            }
+
+            function hideNodeInfo() {
+                selectedNode = null;
+                nodeInfo.classList.remove('visible');
+            }
+
+            // Gemini API Integration for Scenario Generation
+            generateBtn.addEventListener('click', async () => {
+                if (!selectedNode || !selectedNode.description) return;
+
+                scenarioOutput.classList.remove('hidden');
+                scenarioOutput.innerHTML = '<span class="loading-text">Generando escenario...</span>';
+                generateBtn.disabled = true;
+
+                const prompt = `Crea un escenario o caso de estudio breve y realista para un curso de formación docente sobre la violencia escolar, basado en el siguiente concepto: "${selectedNode.label}". Descripción: "${selectedNode.description}"`;
+                
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                };
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const result = await response.json();
+                    const text = result?.candidates?.[0]?.content?.parts?.[0]?.text || 'No se pudo generar el escenario.';
+                    scenarioOutput.textContent = text;
+                } catch (error) {
+                    console.error("Error al generar el escenario:", error);
+                    scenarioOutput.textContent = 'Error: No se pudo generar el escenario.';
+                } finally {
+                    generateBtn.disabled = false;
+                }
+            });
+
+            // Gemini API Integration for TTS (Text-to-Speech)
+            playAudioBtn.addEventListener('click', async () => {
+                if (!selectedNode || !selectedNode.description) return;
+                
+                playAudioBtn.disabled = true;
+                playAudioBtn.textContent = 'Cargando...';
+
+                const prompt = `${selectedNode.description}`;
+                const apiKey = "";
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${apiKey}`;
+
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: "Puck" }
+                            }
+                        }
+                    }
+                };
+
+                const base64ToArrayBuffer = (base64) => {
+                    const binaryString = window.atob(base64);
+                    const len = binaryString.length;
+                    const bytes = new Uint8Array(len);
+                    for (let i = 0; i < len; i++) {
+                        bytes[i] = binaryString.charCodeAt(i);
+                    }
+                    return bytes.buffer;
+                };
+
+                const pcmToWav = (pcm16, sampleRate) => {
+                    const wavData = new ArrayBuffer(44 + pcm16.length * 2);
+                    const view = new DataView(wavData);
+                    const writeString = (str) => {
+                        for (let i = 0; i < str.length; i++) view.setUint8(i, str.charCodeAt(i));
+                    };
+                    writeString('RIFF'); view.setUint32(4, 36 + pcm16.length * 2, true);
+                    writeString('WAVE'); writeString('fmt '); view.setUint32(16, 16, true);
+                    view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+                    view.setUint32(24, sampleRate, true); view.setUint32(28, sampleRate * 2, true);
+                    view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+                    writeString('data'); view.setUint32(40, pcm16.length * 2, true);
+                    for (let i = 0; i < pcm16.length; i++) {
+                        view.setInt16(44 + i * 2, pcm16[i], true);
+                    }
+                    return new Blob([wavData], { type: 'audio/wav' });
+                };
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    const result = await response.json();
+                    const part = result?.candidates?.[0]?.content?.parts?.[0];
+                    const audioData = part?.inlineData?.data;
+                    const mimeType = part?.inlineData?.mimeType;
+
+                    if (audioData && mimeType && mimeType.startsWith("audio/")) {
+                        const sampleRate = parseInt(mimeType.match(/rate=(\d+)/)[1], 10);
+                        const pcmData = base64ToArrayBuffer(audioData);
+                        const pcm16 = new Int16Array(pcmData);
+                        const wavBlob = pcmToWav(pcm16, sampleRate);
+                        const audioUrl = URL.createObjectURL(wavBlob);
+                        const audio = new Audio(audioUrl);
+                        audio.play();
+                    } else {
+                        console.error('Respuesta de audio no válida.');
+                    }
+                } catch (error) {
+                    console.error("Error al reproducir el audio:", error);
+                } finally {
+                    playAudioBtn.disabled = false;
+                    playAudioBtn.textContent = 'Reproducir Audio 🔊';
+                }
+            });
+        });
+    </script>
+</body>
+</html>
